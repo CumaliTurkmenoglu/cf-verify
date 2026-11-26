@@ -1,0 +1,9 @@
+method,mean_rank
+CF-Verify-MOEAD,2.235
+CF-Verify-NSGA3,2.93
+Wachter,3.83
+Ours-noEnv,4.06
+CF-Verify-NSGA2,4.865
+Ours-noPlaus,5.04
+MOC,5.07
+Random,7.97

@@ -1,0 +1,15 @@
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lcccc}
+\toprule
+\textbf{Model} & \textbf{CV} & \textbf{$R^2$} & \hd{RMSE\\\hdu{(kg ha$^{-1}$)}} & \hd{MAE\\\hdu{(kg ha$^{-1}$)}}\\
+\midrule
+LightGBM & LOYO & 0.906 & 537 & 369\\
+LightGBM & LOSO & 0.786 & 810 & 574\\
+XGBoost & LOYO & 0.905 & 539 & 364\\
+XGBoost & LOSO & 0.793 & 796 & 577\\
+RandomForest & LOYO & 0.893 & 573 & 395\\
+RandomForest & LOSO & 0.806 & 772 & 569\\
+MLP & LOYO & 0.896 & 565 & 393\\
+MLP & LOSO & 0.765 & 850 & 593\\
+LightGBM-tuned & LOYO & 0.909 & 528 & 363\\
+\bottomrule
+\end{tabular*}

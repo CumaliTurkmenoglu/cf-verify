@@ -1,0 +1,20 @@
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llccc}
+\toprule
+\hd{Predictor\\\hdu{(LOYO $R^2$)}} & \textbf{Method} & \textbf{val@mod} & \textbf{val@sim} & \hd{Ver.\ gap\\\hdu{(kg ha$^{-1}$)}}\\
+\midrule
+LightGBM (0.909) & CF-Verify-NSGA2 & 1.00 & 0.45 & $-10$\\
+ & MOC & 1.00 & 0.49 & $-20$\\
+ & Wachter & 0.98 & 0.43 & $-3$\\
+ & Random & 1.00 & 0.91 & $-117$\\
+\midrule
+XGBoost (0.905) & CF-Verify-NSGA2 & 1.00 & 0.56 & $-7$\\
+ & MOC & 1.00 & 0.57 & $+16$\\
+ & Wachter & 0.92 & 0.51 & $+35$\\
+ & Random & 1.00 & 0.92 & $-92$\\
+\midrule
+MLP (0.896) & CF-Verify-NSGA2 & 1.00 & 0.51 & $-57$\\
+ & MOC & 1.00 & 0.57 & $-80$\\
+ & Wachter & 0.93 & 0.50 & $-62$\\
+ & Random & 1.00 & 0.92 & $+84$\\
+\bottomrule
+\end{tabular*}

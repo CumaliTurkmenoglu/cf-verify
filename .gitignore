@@ -1,0 +1,29 @@
+# environments, caches
+.venv/
+__pycache__/
+*.pyc
+.scratch/
+
+# local archives, logs and run state (not needed to reproduce)
+_archive/
+results/_archive/
+results/run_logs/
+results/run_state/
+results_pilot/
+data/processed_pilot/
+full_run_console.*
+
+# regenerable binaries (trained models) and work folders
+results/metrics/models/
+results/metrics/*.pkl
+data/raw/apsim_runs/
+
+# duplicates of data that is stored unpacked
+data/raw/ransom_corn/ransom_.zip
+data/raw/broadbalk/01-YLD6822.zip
+data/raw/broadbalk/01-BKyld6822.xlsx
+data/raw/broadbalk/section_names.pdf
+
+# the manuscript itself is not part of this repository; only the generated numbers are
+manuscript/*
+!manuscript/numbers.tex
