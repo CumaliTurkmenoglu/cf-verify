@@ -46,20 +46,23 @@ def run():
           f"{vm['CF-Verify-NSGA3']:.2f}")
     claim("V4", "The predictor is not systematically biased: bootstrap CI of the mean gap contains 0 for every model-guided method",
           "Abstract; 1; 4.2; 5", T.get("GapCIZeroAllGuided") == "yes", f"flag={T.get('GapCIZeroAllGuided')}")
-    claim("V5", "Random under-promises: its mean gap is negative with a CI excluding 0", "4.2; Fig. 4",
-          bool(g("RandomgapHi") < 0), f"gap {g('Randomvergap'):.0f}, CI [{g('RandomgapLo'):.0f}, {g('RandomgapHi'):.0f}]")
-    hi = by[["proximity", "cost", "n_surplus", "d_n", "sim_gain"]].mean().idxmax()
-    claim("V6", "Random has the highest validity@sim and the largest change, cost, N surplus, N added and gain",
-          "Abstract; 4.2; Fig. 3/4 captions", bool(vs.idxmax() == "Random" and (hi == "Random").all()),
-          f"max valsim {vs.idxmax()}; maxima {dict(hi)}")
+    claim("V5", "Random's mean verification gap is as close to zero as the model-guided methods' (CI contains 0, |gap| <= 60)",
+          "Supp. S2", bool(g("RandomgapLo") <= 0 <= g("RandomgapHi") and abs(g("Randomvergap")) <= 60),
+          f"gap {g('Randomvergap'):.0f}, CI [{g('RandomgapLo'):.0f}, {g('RandomgapHi'):.0f}]")
+    px, dnm, ovr = by.proximity.mean(), by.d_n.mean(), (rec.pred_yield - rec.y_target).groupby(rec.method).median()
+    claim("V6", "Second set: Random has the highest validity@sim and the largest median predicted overshoot, with changes only "
+          "slightly larger than NSGA-II's (proximity within 0.05, added N within 10 kg/ha, cost within $10)", "Supp. S2",
+          bool(vs.idxmax() == "Random" and ovr.idxmax() == "Random"
+               and 0 <= px["Random"] - px["CF-Verify-NSGA2"] <= 0.05 and 0 <= dnm["Random"] - dnm["CF-Verify-NSGA2"] <= 10
+               and 0 <= by.cost.mean()["Random"] - by.cost.mean()["CF-Verify-NSGA2"] <= 10),
+          f"valsim {vs['Random']:.2f}; overshoot {ovr['Random']:.0f} vs {ovr['CF-Verify-NSGA2']:.0f}; prox {px['Random']:.3f} vs "
+          f"{px['CF-Verify-NSGA2']:.3f}; dN {dnm['Random']:.0f} vs {dnm['CF-Verify-NSGA2']:.0f}")
     claim("V7", "Failures are moderate: median miss < 10% of the mean target", "4.2",
           bool(g("NSGAmissMed") < 0.10 * rec.y_target.mean()), f"median miss {g('NSGAmissMed'):.0f} kg/ha")
-    claim("V8", "Calibration scatter: model-guided points on both sides of the 1:1 line (10-90% above)", "Fig. 5 caption",
-          bool(all(0.1 <= (rec[rec.method == m].sim_gain > rec[rec.method == m].pred_gain).mean() <= 0.9 for m in GUIDED)),
-          ", ".join(f"{m}: {(rec[rec.method == m].sim_gain > rec[rec.method == m].pred_gain).mean():.2f}" for m in GUIDED))
-    rnd = rec[rec.method == "Random"]
-    claim("V9", "Random's calibration points lie mostly above the line (>50% realised > predicted)", "Fig. 5 caption",
-          bool((rnd.sim_gain > rnd.pred_gain).mean() > 0.5), f"{(rnd.sim_gain > rnd.pred_gain).mean():.2f}")
+    ALLM = GUIDED + ["Random"]
+    claim("V8", "Realised gains scatter on both sides of the predicted gains for every method (10-90% above the 1:1 line)", "Supp. S2",
+          bool(all(0.1 <= (rec[rec.method == m].sim_gain > rec[rec.method == m].pred_gain).mean() <= 0.9 for m in ALLM)),
+          ", ".join(f"{m}: {(rec[rec.method == m].sim_gain > rec[rec.method == m].pred_gain).mean():.2f}" for m in ALLM))
     claim("V10", "MOEA/D is the slowest generator; NSGA-II the fastest of the three EMO generators", "4.2",
           bool(g("MOEADruntime") > g("NSGAthreeruntime") > g("NSGAruntime")),
           f"NSGA2 {g('NSGAruntime')}, NSGA3 {g('NSGAthreeruntime')}, MOEA/D {g('MOEADruntime')} s")
@@ -69,9 +72,10 @@ def run():
           bool((fr.pvalue < 0.05).all()), ", ".join(f"{r.metric}: {r.pvalue:.2g}" for r in fr.itertuples()))
     rk = {f.stem.replace("ranks_", ""): pd.read_csv(f, index_col=0)["mean_rank"]
           for f in C.METRICS.glob("ranks_*.csv")}
-    claim("D2", "Random ranks first on validity and realised gain, last on proximity, cost and N surplus", "4.3",
-          bool(rk["valid_sim"].idxmin() == "Random" and rk["sim_gain"].idxmin() == "Random"
-               and all(rk[k].idxmax() == "Random" for k in ("proximity", "cost", "n_surplus"))), "")
+    claim("D2", "Random ranks first on validity and realised gain, last on cost and N surplus; MOEA/D makes the largest changes",
+          "Supp. S3", bool(rk["valid_sim"].idxmin() == "Random" and rk["sim_gain"].idxmin() == "Random"
+                           and all(rk[k].idxmax() == "Random" for k in ("cost", "n_surplus"))
+                           and rk["proximity"].idxmax() == "CF-Verify-MOEAD"), "")
     claim("D3", "Wachter has the best proximity rank; MOEA/D and NSGA-III the two best cost and N-surplus ranks", "4.3",
           bool(rk["proximity"].idxmin() == "Wachter"
                and set(rk["cost"].nsmallest(2).index) == {"CF-Verify-MOEAD", "CF-Verify-NSGA3"}
@@ -81,9 +85,8 @@ def run():
     claim("D4", "MOEA/D and NSGA-III change the nitrogen rate least", "4.3",
           bool(set(dn.nsmallest(2).index) == {"CF-Verify-MOEAD", "CF-Verify-NSGA3"}), dict(dn.round(0)))
     rv = rk["valid_sim"]; cd = g("CDvalsim")
-    claim("D5", "CD diagram: guided methods within one CD (one clique); Random separated from all by > CD", "4.3; Fig. 6",
-          bool(rv[GUIDED].max() - rv[GUIDED].min() < cd and rv[GUIDED].min() - rv["Random"] > cd),
-          f"guided span {rv[GUIDED].max()-rv[GUIDED].min():.2f}, Random gap {rv[GUIDED].min()-rv['Random']:.2f}, CD {cd:.2f}")
+    claim("D5", "CD diagram: the mean ranks of all eight methods lie within one CD (the rank test separates no method)", "Supp. S3",
+          bool(rv.max() - rv.min() < cd), f"span {rv.max()-rv.min():.2f} (Random {rv['Random']:.2f}), CD {cd:.2f}")
     pt = pd.read_csv(C.METRICS / "paired_tests.csv")
     pv = pt[pt.metric == "valid_sim"].set_index("vs").p_holm
     claim("D6", "McNemar: NSGA2 differs from Random but from no other model-guided method", "4.3",
@@ -92,9 +95,8 @@ def run():
           bool(abs(vs["CF-Verify-NSGA2"] - vs["Ours-noPlaus"]) <= 0.05 and g("PAbsGapNoPlaus") >= 0.05),
           f"valsim {vs['CF-Verify-NSGA2']:.2f} vs {vs['Ours-noPlaus']:.2f}; |gap| p={g('PAbsGapNoPlaus'):.3f}")
     pvio = by.plaus_viol.mean()
-    claim("D8", "Plausibility rarely binds for model-guided methods (<=10%) but always for Random", "4.3; 5",
-          bool(pvio[["Ours-noPlaus", "MOC", "Wachter"]].max() <= 0.10 and pvio["Random"] >= 0.99),
-          dict(pvio.round(2)))
+    claim("D8", "Second set: the plausibility constraint rarely binds (<=10% outside for every method without the constraint, "
+          "Random included)", "Supp. S2", bool(pvio[["Ours-noPlaus", "MOC", "Wachter", "Random"]].max() <= 0.10), dict(pvio.round(2)))
     cst, nsp = by.cost.mean(), by.n_surplus.mean()
     claim("D9", "-env leaves validity, cost and N surplus almost unchanged (<=5 pts, <=$5, <=5 kg)", "4.3; 5",
           bool(abs(vs["Ours-noEnv"] - vs["CF-Verify-NSGA2"]) <= 0.05 and abs(cst["Ours-noEnv"] - cst["CF-Verify-NSGA2"]) <= 5
@@ -132,9 +134,9 @@ def run():
           bool(abs(g("CalGlobalFiftymargin")) < 50), f"{g('CalGlobalFiftymargin'):.0f} kg/ha")
     claim("M5", "Site-conditional calibration is not better than global (mean achieved)", "4.5; 5",
           bool(cs.mean() <= cg.mean() + 1e-9), f"site {cs.mean():.3f} vs global {cg.mean():.3f}")
-    claim("M6", "At nominal 90%: reliability within 5 pts of Random's with < 70% of Random's added N", "Abstract; 4.5; 5; 6",
-          bool(abs(g("CalGlobalNinetyvalsim") - vs["Random"]) <= 0.05 and g("CalGlobalNinetydN") < 0.7 * dn["Random"]),
-          f"{g('CalGlobalNinetyvalsim'):.2f} vs {vs['Random']:.2f}; dN {g('CalGlobalNinetydN'):.0f} vs {dn['Random']:.0f}")
+    claim("M6", "Calibrated margins at 70/80/90% are more reliable than every method without a margin, Random included", "4.4; Supp. S6",
+          bool(min(cg[r] for r in cg.index if r >= 0.69) > vs.max()),
+          f"calibrated {dict(cg.round(2))} vs best unmargined {vs.max():.2f} ({vs.idxmax()})")
     # ---------------- cohort replication (E13) and anchored recourse (E12) ----------------
     import os
     pc, pa = C.METRICS / "cohort_summary.json", C.METRICS / "anchored_summary.json"
@@ -151,9 +153,14 @@ def run():
               f"main {vs['CF-Verify-NSGA2']:.2f} vs cohort {K['CF-Verify-NSGA2']['valsim']:.2f}")
         claim("K4", "Cohort: mean verification gap of every converged model-guided method within +-60 kg/ha", "4.2; 4.3",
               bool(all(abs(K[m_]["gap"]) <= 60 for m_ in conv_c)), ", ".join(f"{m_}: {K[m_]['gap']:+.0f}" for m_ in conv_c))
-        claim("K5", "Cohort: Random has the highest validity@sim and adds the most nitrogen", "4.2; 4.3",
-              bool(all(K["Random"]["valsim"] > K[m_]["valsim"] and K["Random"]["dN"] > K[m_]["dN"] for m_ in GUIDED)),
-              f"Random {K['Random']['valsim']:.2f}, dN {K['Random']['dN']:.0f}")
+        claim("K5", "Cohort: Random is the most reliable method without a margin (significantly above NSGA-II) and has the largest "
+              "median overshoot, for only slightly larger changes (added N within 10 kg/ha, cost within $10 of NSGA-II)", "4.2; 4.3; 5",
+              bool(all(K["Random"]["valsim"] > K[m_]["valsim"] and K["Random"]["over_med"] > K[m_]["over_med"] for m_ in GUIDED)
+                   and K["Random"]["p_holm"] < 0.05 and K["Random"]["diff_lo"] > 0
+                   and 0 <= K["Random"]["dN"] - K["CF-Verify-NSGA2"]["dN"] <= 10
+                   and 0 <= K["Random"]["cost"] - K["CF-Verify-NSGA2"]["cost"] <= 10),
+              f"Random {K['Random']['valsim']:.3f} (diff {100*K['Random']['diff']:+.1f}), overshoot {K['Random']['over_med']:.0f}, "
+              f"dN {K['Random']['dN']:.0f} vs {K['CF-Verify-NSGA2']['dN']:.0f}")
         claim("K6", "Cohort: plausibility has no effect (|diff| <= 2 points, not significant)", "1; 4.3; 5; 6",
               bool(abs(K["Ours-noPlaus"]["diff"]) <= 0.02 and K["Ours-noPlaus"]["p_holm"] >= 0.05),
               f"{100*K['Ours-noPlaus']['diff']:+.1f} points, p={K['Ours-noPlaus']['p_holm']:.3f}")
@@ -165,17 +172,20 @@ def run():
                    and max(abs(K[m_]["diff"]) for m_ in ["Ours-noPlaus", "Ours-noEnv", "MOC", "Wachter", "CF-Verify-MOEAD"]) < 0.05),
               ", ".join(f"{m_}: {100*K[m_]['diff']:+.1f} (p={K[m_]['p_holm']:.2g})"
                         for m_ in ["Ours-noPlaus", "Ours-noEnv", "MOC", "Wachter", "CF-Verify-MOEAD"]))
-        seq = ["Wachter", "Ours-noEnv", "CF-Verify-NSGA2", "MOC"]
-        claim("K6c", "Cohort: reliability follows the median predicted overshoot (Wachter < -env < NSGA-II < MOC on both)", "4.3; 5",
+        seq = ["Wachter", "Ours-noEnv", "CF-Verify-NSGA2", "MOC", "Random"]
+        claim("K6c", "Cohort: reliability follows the median predicted overshoot (Wachter < -env < NSGA-II < MOC < Random on both)", "4.3; 5",
               bool(all(K[seq[i]]["over_med"] < K[seq[i+1]]["over_med"] and K[seq[i]]["valsim"] < K[seq[i+1]]["valsim"]
                        for i in range(len(seq) - 1))),
               ", ".join(f"{m_}: {K[m_]['over_med']:.0f} kg -> {K[m_]['valsim']:.3f}" for m_ in seq))
         claim("K6d", "Cohort: NSGA-III (poorly converged) is clearly lower than NSGA-II (> 5 points, significant)", "4.3",
               bool(K["CF-Verify-NSGA3"]["diff"] < -0.05 and K["CF-Verify-NSGA3"]["p_holm"] < 0.05),
               f"{100*K['CF-Verify-NSGA3']['diff']:+.1f}")
-        claim("K7", "Cohort: no model-guided method comes within 25 points of Random's validity@sim", "4.3",
-              bool(K["Random"]["valsim"] - K["valsim_max_guided"] >= 0.25),
-              f"Random {K['Random']['valsim']:.2f} vs best guided {K['valsim_max_guided']:.2f}")
+        claim("K7", "Cohort: the plausibility constraint rarely binds (<=10% outside for -plaus, MOC, Wachter and Random)", "4.3; 5",
+              bool(max(K[m_]["plausviol"] for m_ in ["Ours-noPlaus", "MOC", "Wachter", "Random"]) <= 0.10),
+              ", ".join(f"{m_}: {K[m_]['plausviol']:.2f}" for m_ in ["Ours-noPlaus", "MOC", "Wachter", "Random"]))
+        claim("K8", "Cohort: misses are moderate (median miss of failed NSGA-II advice < 10% of the mean target; >=60% within 2%)",
+              "4.2", bool(K["CF-Verify-NSGA2"]["miss_med"] < 0.10 * rec.y_target.mean() and K["CF-Verify-NSGA2"]["valtol"] >= 0.60),
+              f"median miss {K['CF-Verify-NSGA2']['miss_med']:.0f} kg/ha; within 2%: {K['CF-Verify-NSGA2']['valtol']:.2f}")
     if pa.exists():
         A = json.load(open(pa))
         claim("N1", "Most of the out-of-season error variance (>=70%) is a site-season offset", "4.2; 5",
@@ -183,10 +193,16 @@ def run():
         claim("N2", "The error at the recommendation is almost the error at the factual management (r >= 0.8)", "4.2; Fig. factual",
               bool(A["corr_e0_e1"] >= 0.8), f"r={A['corr_e0_e1']:.2f}")
         if pc.exists():
-            claim("N0", "Abstract: Random's cohort reliability is similar to anchored 90% (within 5 points) with >1.5x the nitrogen",
-                  "Abstract", bool(abs(K["Random"]["valsim"] - A["anchored_90"]["valsim"]) <= 0.05
-                                   and K["Random"]["dN"] > 1.5 * A["anchored_90"]["dN"]),
-                  f"Random {K['Random']['valsim']:.3f} / {K['Random']['dN']:.0f} kg vs anchored {A['anchored_90']['valsim']:.3f} / {A['anchored_90']['dN']:.0f} kg")
+            claim("N0", "Cohort: every calibrated margin at 70/80/90% (level-based or anchored) is more reliable than any "
+                  "method without a margin, Random included", "4.3; 4.4",
+                  bool(min(A[f"{mo}_{k}"]["valsim"] for mo in ("level", "anchored") for k in ("70", "80", "90")) > K["valsim_max_all"]),
+                  f"lowest margined {min(A[f'{mo}_{k}']['valsim'] for mo in ('level', 'anchored') for k in ('70', '80', '90')):.3f} "
+                  f"vs best unmargined {K['valsim_max_all']:.3f}")
+        if g("GainErrMAESmall") is not None:
+            claim("N2b", "The error of a predicted gain grows with the size of the change (MAE for proximity >= 0.40 at least "
+                  "twice that for proximity < 0.05)", "5",
+                  bool(g("GainErrMAELarge") >= 2 * g("GainErrMAESmall")),
+                  f"{g('GainErrMAESmall'):.0f} -> {g('GainErrMAELarge'):.0f} kg/ha over {g('GainErrPairs'):.0f} pairs")
         claim("N3", "Success almost always where the factual yield is under-predicted (>=80%), rarely where over-predicted (<=30%)",
               "4.2; Fig. factual", bool(A["valsim_under"] >= 0.80 and A["valsim_over"] <= 0.30),
               f"{A['valsim_under']:.2f} vs {A['valsim_over']:.2f}")
@@ -236,6 +252,10 @@ def run():
     claim("B2", "Robust raises all-season reliability and worst-season yield", "4.6; Fig. 11",
           bool(g("RobCVaR") > g("RobNominal") and g("RobMean") > g("RobNominal") and g("RobCVaRWorst") > g("RobNominalWorst")
                and g("RobMeanWorst") > g("RobNominalWorst")), "")
+    claim("B4", "The two robust aggregates perform alike (held-out and all-season reliability within 5 points, added N within 5 kg)",
+          "4.5", bool(abs(g("RobCVaRHeld") - g("RobMeanHeld")) <= 0.05 and abs(g("RobCVaR") - g("RobMean")) <= 0.05
+                      and abs(g("RobCVaRdN") - g("RobMeandN")) <= 5),
+          f"held-out {g('RobMeanHeld'):.2f}/{g('RobCVaRHeld'):.2f}, all-season {g('RobMean'):.2f}/{g('RobCVaR'):.2f}")
     claim("B3", "The price is modest: robust adds < 25% N and cost over nominal", "4.6",
           bool(g("RobCVaRdN") < 1.25 * g("RobNominaldN") and g("RobCVaRCost") < 1.25 * g("RobNominalCost")),
           f"dN {g('RobNominaldN'):.0f}->{g('RobCVaRdN'):.0f}, cost {g('RobNominalCost'):.0f}->{g('RobCVaRCost'):.0f}")
@@ -249,11 +269,15 @@ def run():
     claim("X4", "For every method the mean realised gain in both models exceeds the predicted gain", "4.7; 5",
           T.get("XAllExceed") == "yes", f"flag={T.get('XAllExceed')}")
     # ---------------- levers / agronomy ----------------
-    claim("A1", "Gain correlates most with N, then irrigation, then sowing", "4.8", bool(g("RgainN") > g("RgainIrr") > g("RgainSow")),
+    claim("A1", "Nitrogen is the dominant lever: the gain correlates strongly with the N change (r >= 0.7) and hardly with the "
+          "irrigation change or the sowing shift (|r| <= 0.2)", "5",
+          bool(g("RgainN") >= 0.7 and abs(g("RgainIrr")) <= 0.2 and abs(g("RgainSow")) <= 0.2),
           f"{g('RgainN')}, {g('RgainIrr')}, {g('RgainSow')}")
     sp = rec.groupby("method").d_sowing.apply(lambda s: (s.abs() >= 3).mean())
-    claim("A2", "Sowing shifts mostly by MOEA/D and Random (>50%), rarely by NSGA-II (<10%)", "4.8",
-          bool(sp["CF-Verify-MOEAD"] > 0.5 and sp["Random"] > 0.5 and sp["CF-Verify-NSGA2"] < 0.10), dict(sp.round(2)))
+    claim("A2", "Sowing shifts mostly by MOEA/D (>50% of its recommendations), rarely by the other methods (<=15%)", "Supp. S8",
+          bool(sp["CF-Verify-MOEAD"] > 0.5 and sp.drop("CF-Verify-MOEAD").max() <= 0.15), dict(sp.round(2)))
+    claim("P3", "Hyperparameter tuning changed the LOYO accuracy only marginally (R2 gain <= 0.01)", "3.3",
+          bool(g("RtwoTuneGain") is not None and 0 <= g("RtwoTuneGain") <= 0.01), f"{g('RtwoTuneGain')}")
     claim("A3", "Irrigation concentrated at a few sites: top-2 site means > 1.2x every other site", "4.8; 5",
           bool(g("IrrSecondMM") > 1.2 * g("IrrRestMaxMM")), f"{T.get('IrrTopSite')} {g('IrrTopMM')}, {T.get('IrrSecondSite')} {g('IrrSecondMM')}, rest <= {g('IrrRestMaxMM')}")
     claim("A4", "N response shows diminishing returns but does not saturate", "5",

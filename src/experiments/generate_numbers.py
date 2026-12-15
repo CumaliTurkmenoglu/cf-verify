@@ -61,6 +61,7 @@ def run(out=None):
     m["NLHS"] = str(C.N_LHS_PER_SITEYEAR); m["NQUERY"] = str(rec.inst.nunique())
     m["NROBUST"] = str(C.ROBUST_SUBSET); m["NSEEDS"] = str(C.N_SEEDS)
     m["POPSIZE"] = str(C.POP_SIZE); m["NGEN"] = str(C.N_GEN)
+    m["RandomNsamples"] = f"{C.POP_SIZE * C.N_GEN:,}".replace(",", "{,}")     # draws of Random search
     m["CotwoPPM"] = f"{C.CO2_PPM:.0f}"; m["InitNOthree"] = f"{C.INIT_NO3_KGHA:.0f}"
     m["ExploreFrac"] = pct(C.PRACTICE["explore_frac"]); m["IrrigZeroProb"] = pct(C.PRACTICE["irrig_zero_prob"])
     m["ValidTol"] = pct(C.VALID_TOLERANCE)
@@ -90,6 +91,8 @@ def run(out=None):
     put("RtwoLOYO", cvv("LightGBM-tuned", "LOYO", "R2"), f3)
     put("RMSELOYO", cvv("LightGBM-tuned", "LOYO", "RMSE"), f0)
     put("RtwoLOSO", cvv("LightGBM", "LOSO", "R2"), f3)
+    # what the (non-nested) hyperparameter tuning bought under LOYO
+    put("RtwoTuneGain", cvv("LightGBM-tuned", "LOYO", "R2") - cvv("LightGBM", "LOYO", "R2"), f3)
     best = cv[cv.cv == "LOYO"].sort_values("R2", ascending=False).iloc[0]
     m["BestLOYOModel"] = str(best.model); put("BestLOYORtwo", best.R2, f3)
 
@@ -110,6 +113,7 @@ def run(out=None):
         put(stem + "dN", s.d_n.mean(), f0)
         put(stem + "runtime", s.runtime.mean(), f1)
         put(stem + "plausviol", s.plaus_viol.mean(), pct)
+        put(stem + "over", (s.pred_yield - s.y_target).median(), f0)      # median predicted overshoot
     hvp = C.METRICS / "cf_hypervolume.csv"
     if hvp.exists():                       # Pareto-front quality (5-objective methods)
         hv = pd.read_csv(hvp).groupby("method").hypervolume.mean()
@@ -212,8 +216,10 @@ def run(out=None):
     put("PriceGapShock", shock["Random"] - shock["CF-Verify-NSGA2"], f0)
     put("PriceRatio", shock["Random"] / shock["CF-Verify-NSGA2"], f1)
     m["PriceOrderSame"] = "yes" if list(base.sort_values().index) == list(shock.sort_values().index) else "no"
+    put("PriceNShareMin", ((pn * dn).groupby(mb.method).mean() / base).min(), pct)   # nitrogen's share of the cost
     rt = rec[rec.method == "CF-Verify-NSGA2"].runtime.mean()
-    put("CoreHoursHundredK", rt * 100_000 / 3600.0, f0)
+    # from the runtime as printed (one decimal), so the two numbers in the text agree
+    put("CoreHoursHundredK", round(rt, 1) * 100_000 / 3600.0, f0)
 
     # ---- climate robustness (E5) ----
     p = C.METRICS / "robust_records.csv"
@@ -236,11 +242,11 @@ def run(out=None):
     if p.exists():
         pr = pd.read_csv(p)
         g = pr.groupby(["predictor", "method"])[["valid_model", "valid_sim", "verification_gap"]].mean()
-        put("PRvalmodMin", g.valid_model.min(), f2)
+        put("PRvalmodMin", g.valid_model.min(), pct)          # percentages, like the rest of the text
         for meth, stem in [("CF-Verify-NSGA2", "NSGA"), ("Wachter", "Wachter")]:
             gg = g.xs(meth, level="method")
-            put("PR" + stem + "ValsimMin", gg.valid_sim.min(), f2)
-            put("PR" + stem + "ValsimMax", gg.valid_sim.max(), f2)
+            put("PR" + stem + "ValsimMin", gg.valid_sim.min(), pct)
+            put("PR" + stem + "ValsimMax", gg.valid_sim.max(), pct)
         wachter_last = all(g.xs(pp, level="predictor").valid_sim.idxmin() == "Wachter"
                            for pp in pr.predictor.unique())
         m["PRWachterLeastEverywhere"] = "yes" if wachter_last else "no"
@@ -333,6 +339,8 @@ def run(out=None):
                 put(stem + "margin", r["margin"], f0); put(stem + "dN", r["dN"], f0)
                 put(stem + "cost", r["cost"], f0); put(stem + "absgap", r["absgap"], f0)
                 put(stem + "seasonmin", r["season_min"], pct); put(stem + "seasonsd", r["season_sd"], pct)
+                put(stem + "seasonsdPts", 100 * r["season_sd"], f0)       # in percentage points
+                put(stem + "reached", r["reached"], pct)
                 m[stem + "seasonminyear"] = str(r["season_min_year"])
                 raw[stem + "seasonminyear"] = float(r["season_min_year"])
                 put(stem + "sitemin", r["site_min"], pct)
@@ -340,9 +348,40 @@ def run(out=None):
             dev = [100 * (S[f"{mode}_{k}"]["valsim"] - int(k) / 100) for k in ("70", "80", "90")]
             put("Coh" + tag + "MaxDev", max(abs(d_) for d_ in dev), f0)
             put("Coh" + tag + "NinetyExtraN", S[f"{mode}_90"]["dN"] - S[f"{mode}_base"]["dN"], f0)
+        # share of instances in which the (raised) threshold could be reached, lowest over all settings
+        put("CohReachedMin", min(S[f"{mo}_{k}"]["reached"] for mo in ("level", "anchored")
+                                 for k in ("base", "50", "70", "80", "90")), pct)
         put("AnchdNSavingNinety", S["dN_saving_90"], f0)
         put("AnchMarginRatioNinety", S["margin_ratio_90"], f2)
         put("CohBaseP", S["base_mcnemar_p"], pval)
+
+    # ---- how the error of a predicted GAIN grows with the size of the change ----
+    # the out-of-season calibration pairs of anchored recourse (run_anchored.gain_scores),
+    # binned by the proximity f3 between the two managements of a pair
+    p = C.METRICS / "predictor_oof.csv"
+    if p.exists():
+        oof = pd.read_csv(p)
+        dm = CM.master(False)
+        if len(oof) == len(dm) and np.allclose(oof.observed.values, dm.yield_kgha.values):
+            rng_ = np.array([C.LEVERS[k]["high"] - C.LEVERS[k]["low"] for k in C.LEVER_NAMES], float)
+            d_ = dm[["site", "year", "yield_kgha"] + list(C.LEVER_NAMES)].copy()
+            d_["pred"] = oof.oof_pred.values
+            ge_all, px_all = [], []
+            for _, g in d_.groupby(["site", "year"], sort=False):
+                obs = g.yield_kgha.values; pr_ = g.pred.values; L_ = g[list(C.LEVER_NAMES)].values / rng_
+                q75 = np.quantile(obs, C.CF_TARGET_QUANTILE); med = np.median(obs)
+                a = np.where((obs < med) & (q75 - obs > 300))[0]
+                if len(a) == 0:
+                    continue
+                ge = (pr_[None, :] - pr_[a, None]) - (obs[None, :] - obs[a, None])
+                px = np.abs(L_[None, :, :] - L_[a, None, :]).mean(axis=2)
+                mask = np.ones_like(ge, bool); mask[np.arange(len(a)), a] = False
+                ge_all.append(ge[mask]); px_all.append(px[mask])
+            ge_all, px_all = np.concatenate(ge_all), np.concatenate(px_all)
+            m["GainErrPairs"] = f"{len(ge_all):,}".replace(",", "{,}"); raw["GainErrPairs"] = float(len(ge_all))
+            put("GainErrMAE", np.abs(ge_all).mean(), f0)
+            put("GainErrMAESmall", np.abs(ge_all[px_all < 0.05]).mean(), f0)
+            put("GainErrMAELarge", np.abs(ge_all[px_all >= 0.40]).mean(), f0)
 
     # ---- method comparison replicated on the cohort (E13) ----
     p = C.METRICS / "cohort_summary.json"
@@ -360,11 +399,15 @@ def run(out=None):
             put(st + "absgap", r["absgap"], f0); put(st + "plausviol", r["plausviol"], pct)
             put(st + "rank", S["ranks"].get(meth, float("nan")), f2)
             put(st + "over", r["over_med"], f0)
+            put(st + "valtol", r["valtol"], pct); put(st + "gain", r["gain"], f0)
+            put(st + "missMed", r["miss_med"], f0); put(st + "failTol", r["fail_tol"], pct)
             if "diff" in r:
                 put(st + "diff", 100 * r["diff"], sg1)                    # signed, for math mode
                 put(st + "diffAbs", abs(100 * r["diff"]), f1)
                 put(st + "diffLo", 100 * r["diff_lo"], sg1); put(st + "diffHi", 100 * r["diff_hi"], sg1)
                 put(st + "P", r["p_holm"], pval)
+        put("CohNSGAmissMed", S["CF-Verify-NSGA2"]["miss_med"], f0)
+        put("CohValsimMinAll", S["valsim_min_all"], pct); put("CohValsimMaxAll", S["valsim_max_all"], pct)
         put("CohValsimMinGuided", S["valsim_min_guided"], pct)
         put("CohValsimMaxGuided", S["valsim_max_guided"], pct)
         put("CohValmodMinOpt", S["valmod_min_conv"], pct)
@@ -440,7 +483,7 @@ def run(out=None):
     if len(seeds) > 1:
         vals = pd.concat([pd.read_csv(s).groupby("method").valid_sim.mean() for s in seeds],
                          axis=1, keys=range(len(seeds)))      # one uniquely named column per seed
-        put("SeedValsimMaxRange", (vals.max(axis=1) - vals.min(axis=1)).max(), pct)
+        put("SeedValsimMaxRange", (vals.max(axis=1) - vals.min(axis=1)).max(), lambda v: f"{100*v:.0f}")   # percentage points
         ranks_same = all(list(vals[c].sort_values().index) == list(vals.iloc[:, 0].sort_values().index)
                          for c in vals.columns)
         m["SeedRankingStable"] = "yes" if ranks_same else "no"
@@ -461,25 +504,29 @@ ABSTRACT = (
     r"management that reaches a target yield, but is usually judged by the model that proposes it. "
     r"We introduce CF-Verify, which generates agronomically constrained recourse "
     r"(sowing date, nitrogen, irrigation) by multi-objective evolutionary optimisation and verifies "
-    r"every recommendation in process-based crop models. On \NROWS{} simulated winter-wheat "
-    r"field-seasons, a predictor that never saw the advised season ($R^2=\RtwoLOYO{}$) rated at "
-    r"least \CohValmodMinOpt{} of the recommendations as successful, yet only about half "
-    r"(\CohValsimMinGuided{}--\CohValsimMaxGuided{} across methods) reached the target in WOFOST. "
+    r"every recommendation in process-based crop models. For \NCOHORT{} low-yielding fields drawn "
+    r"from \NROWS{} simulated winter-wheat field-seasons, a predictor that never saw the advised "
+    r"season ($R^2=\RtwoLOYO{}$) rated nearly all recommendations as successful (at least "
+    r"\CohValmodMinOpt{} for seven of eight methods), yet only about half "
+    r"(\CohValsimMinGuided{}--\CohValsimMaxGuided{} across the seven model-guided methods) reached "
+    r"the target in WOFOST. "
     r"The predictor was not biased: minimal-change recourse lands on the target boundary, where "
     r"unbiased errors decide success. Plausibility constraints, extra objectives and the choice of "
     r"optimiser did not make recourse reliable. A conformal safety margin, calibrated on "
     r"out-of-season errors, let the reliability be chosen in advance (nominal 90\%: "
     r"\CohLevelNinetyvalsim{} achieved). Because \ErrOffsetShare{} of the error variance is an "
-    r"offset of the field-season, anchoring the counterfactual on the field's observed yield "
+    r"offset shared by the fields of a site and season, anchoring the counterfactual on the field's observed yield "
     r"achieved \CohAnchNinetyvalsim{} with half the margin. In DSSAT and APSIM, "
     r"\DSSATbenefMinC{}--\DSSATbenefMaxC{} and \APSIMbenefMinC{}--\APSIMbenefMaxC{} of the "
     r"recommendations raised yield. Measured yields from two nitrogen-rate experiments (Broadbalk "
-    r"winter wheat, \FwNgroups{} seasons; US maize trials, \FmNgroups{} site-years) agreed for "
-    r"attainable targets: without a margin \FwALevelBaserel{} and \FmALevelBaserel{} of the advice "
-    r"succeeded; anchored 90\% margins achieved \FwAAnchNinetyrel{} and \FmAAnchNinetyrel{}. Near "
-    r"the yield plateau, advice could be issued for few fields and its reliability fell below "
-    r"nominal. Recourse should be verified, anchored on the field's observed yield, margined by "
-    r"the predictor's uncertainty, and withheld when the target is out of reach.}"
+    r"winter wheat, \FwNgroups{} seasons; US maize trials, \FmNgroups{} site-years) confirmed these "
+    r"findings for targets well below the yield plateau: without a margin \FwALevelBaserel{} and "
+    r"\FmALevelBaserel{} of the advice succeeded, and anchored 90\% margins achieved "
+    r"\FwAAnchNinetyrel{} and \FmAAnchNinetyrel{} for the \FwAAnchNinetyshare{} and "
+    r"\FmAAnchNinetyshare{} of plots that could be advised. Near the yield plateau, advice could be "
+    r"issued for few fields and its reliability fell below nominal. Recourse should be verified, "
+    r"anchored on the field's observed yield, given a margin sized by the predictor's uncertainty, "
+    r"and withheld when the target is out of reach.}"
 )
 
 

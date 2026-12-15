@@ -1,0 +1,14 @@
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lcccccccc}
+\toprule
+\textbf{Method} & \hd{Sim.\\gain\\\hdu{(kg ha$^{-1}$)}} & \textbf{Prox.} & \hd{Cost\\\hdu{(\$)}} & \hd{N-surp.\\\hdu{(kg ha$^{-1}$)}} & \hd{Ver.\\gap\\\hdu{(kg ha$^{-1}$)}} & \hd{$|$Ver.\\gap$|$\\\hdu{(kg ha$^{-1}$)}} & \hd{Within\\2\%} & \hd{Outside\\plaus.}\\
+\midrule
+CF-Verify-NSGA2 & 1540 & 0.107 & 78 & 30 & $-11$ & 147 & 0.69 & 0.00\\
+CF-Verify-NSGA3 & 1436 & 0.124 & 68 & 21 & $13$ & 148 & 0.60 & 0.00\\
+CF-Verify-MOEAD & 1512 & 0.215 & 68 & 17 & $20$ & 197 & 0.68 & 0.00\\
+MOC & 1579 & 0.122 & 79 & 30 & $-14$ & 146 & 0.73 & 0.04\\
+Wachter & 1508 & 0.098 & 76 & 28 & $-4$ & 140 & 0.66 & 0.05\\
+Random & 1651 & 0.124 & 82 & 31 & $-27$ & 153 & 0.78 & 0.06\\
+CF-Verify ($-$plaus) & 1546 & 0.107 & 79 & 30 & $-18$ & 148 & 0.69 & 0.06\\
+CF-Verify ($-$env) & 1512 & 0.099 & 76 & 28 & $-4$ & 140 & 0.67 & 0.00\\
+\bottomrule
+\end{tabular*}

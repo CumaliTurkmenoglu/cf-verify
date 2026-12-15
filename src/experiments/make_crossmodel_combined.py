@@ -70,7 +70,7 @@ def run():
     panels = [(a1, dd.wofost_gain, dd.dssat_gain, rd, "WOFOST", "DSSAT", dd.method),
               (a2, ap.wofost_gain, ap.apsim_gain, ra, "WOFOST", "APSIM", ap.method),
               (a3, da.dssat_gain, da.apsim_gain, rda, "DSSAT", "APSIM", da.method)]
-    for ax, xv, yv, r, xlab, ylab, meth in panels:
+    for (ax, xv, yv, r, xlab, ylab, meth), letter in zip(panels, "abc"):
         for m in ORDER:
             sel = (meth == m).values
             mk, _ = MARK.get(m, ("o", 30))
@@ -83,11 +83,12 @@ def run():
         ax.set_xlim(-0.5, hi); ax.set_ylim(min(-0.5, float(np.nanmin(yv))/1000), hi)
         ax.set_xlabel(f"{xlab} realised gain (t ha$^{{-1}}$)")
         ax.set_ylabel(f"{ylab} realised gain (t ha$^{{-1}}$)")
-        ax.set_title(f"{ylab} vs {xlab}  (r = {r:.2f})", fontsize=9.5)
-    a1.legend(fontsize=6, loc="upper left", ncol=2, frameon=False)
-    fig.suptitle("Cross-model verification: two independent mechanistic models, "
-                 "and their mutual agreement", fontsize=10.5)
-    fig.tight_layout()
+        ax.set_title(f"({letter}) {ylab} vs {xlab}  (r = {r:.2f})", fontsize=9.5)
+    # one legend below the panels (it would hide points inside a panel); no title in the artwork
+    hs, ls = a1.get_legend_handles_labels()
+    fig.legend(hs, ls, fontsize=7.5, loc="lower center", ncol=len(ls), frameon=False,
+               handletextpad=0.3, columnspacing=1.2, markerscale=1.6)
+    fig.tight_layout(rect=(0, 0.06, 1, 1))
     fig.savefig(C.FIGURES / "fig_crossmodel_multi.pdf")
     plt.close(fig)
     print(f"Saved combined cross-model outputs. DSSAT r={rd:.3f}, APSIM r={ra:.3f}, DSSAT-APSIM r={rda:.3f}")

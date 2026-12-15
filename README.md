@@ -16,6 +16,113 @@ independent crop models (DSSAT CERES-Wheat, APSIM Next Gen Wheat) and against
 margin lets the user choose the reliability of the advice, and *anchoring* the
 counterfactual on the field's observed yield (abduction) halves the margin needed.
 
+## In plain language
+For readers outside the field: what the paper asks, what was done and what was found.
+
+### The problem
+
+Machine-learning models can predict quite well how much a field will yield. But a grower's
+real question is a different one: "What should I change to get a better yield?" To answer
+it, the model is asked for the smallest change that would reach a target yield, and the
+result is a piece of advice such as "apply this much more fertiliser and sow a week
+earlier".
+
+The catch is that the same model usually also decides whether its advice works. That is
+like letting a student mark their own exam.
+
+### A prediction is not advice
+
+**Prediction (what the machine-learning model does).** The model takes the facts about a
+field and returns one number, the expected yield. Its inputs are of two kinds:
+
+- things nobody can change: a summary of the season's weather (temperature, rainfall,
+  sunshine and so on) and the latitude;
+- things the grower can change: the sowing date, the amount of nitrogen fertiliser and the
+  amount of irrigation.
+
+Example: "With this weather, sowing on 15 October and applying 100 kg of nitrogen, the
+yield will be about 5.1 tonnes per hectare." That is only a forecast. It does not say what
+to do.
+
+**Advice (a counterfactual explanation, also called recourse).** Here the question is
+turned round: "I want 6.2 tonnes instead of 5.1. What do I have to change, and by how
+little?"
+
+The model does not produce this by itself. A search algorithm asks the model thousands of
+"what if" questions: what if I added 20 kg of fertiliser, or 50 kg, or sowed earlier? It
+leaves the weather alone and varies only the three things the grower controls. Among the
+options that the model says would reach the target, it picks the smallest change.
+
+Example output: "Add 76 kg of nitrogen; the model then expects 6.22 tonnes." This is the
+advice. The word "counterfactual" comes from here: it answers what would have happened if
+something had been done that was not actually done.
+
+| | What it does | Who produces it |
+|---|---|---|
+| Prediction | Gives the yield for a given management | The machine-learning model |
+| Advice (counterfactual) | Finds the smallest change that reaches the target yield | A search algorithm that queries the model |
+| Verification | Works out what would really have happened if the advice had been followed | A crop simulation or a field experiment |
+
+### What we did
+
+We had the advice checked by an independent referee, of two kinds:
+
+- three crop simulation programs (WOFOST, DSSAT and APSIM) that compute the growth of the
+  crop day by day from physics and biology;
+- two field experiments in which different fertiliser rates were really applied side by
+  side in the same field (wheat in England, maize in the United States).
+
+### What we found
+
+1. **When the model says "this advice will work", it works only about half of the time.**
+   The model rates almost all of its own advice as successful; the referee, about half.
+
+2. **The reason is not that the model is bad or biased.** Asking for the smallest
+   sufficient change puts the advice exactly on the edge of the target. It is like
+   preparing for an exam with a pass mark of 50 by aiming at exactly 50: if your estimate
+   is a little off, you fail half of the time. In the example, the model expects 6.22
+   tonnes against a target of 6.2; if the crop simulation gives 6.0 tonnes for the same
+   change, the target is missed.
+
+3. **The usual refinements do not fix this.** Keeping the advice within a "realistic"
+   region, adding cost and environmental objectives, or using a more sophisticated search
+   algorithm did not make the advice more reliable.
+
+4. **Two things do help.**
+   - *A safety margin:* aim somewhat above the target (prepare for 60 instead of 50). We
+     size the margin from the model's own past errors, so that a user can ask for advice
+     that holds 90% of the time and gets advice that holds about 90% of the time.
+   - *Anchoring on the observed yield* (next section), which roughly halves the margin
+     that is needed.
+
+5. **Real field data confirmed these findings and showed a limit.** If a field is already
+   close to the highest yield it can reach, no amount of fertiliser may be enough. In that
+   case the honest answer of the system is "I cannot promise this target".
+
+**In one sentence:** a model's confidence in its own advice is not evidence that the
+advice works; advice should be verified independently, carry a safety margin, and be
+withheld when the target cannot be promised.
+
+### What "anchoring" means
+
+Anchoring is not something done in the field. It is a correction made in the calculation:
+the estimate is tied to a fixed reference point, the yield the field actually produced.
+
+- Without anchoring, the model is asked "how many tonnes will this field yield under this
+  management?" and its whole answer is trusted. If the model over- or under-estimates that
+  season in general, the error is carried straight into the advice.
+- With anchoring, we use the fact that the field's actual yield this year is already
+  known. We ask the model only for the difference: "by how many tonnes will the yield rise
+  if I add fertiliser?" and add that rise to the actual yield.
+
+Example: the field actually yielded 4.8 tonnes, while the model had said 5.1 for the same
+conditions, so the model over-estimates this field by 0.3 tonnes. If the model says "with
+76 kg more nitrogen the yield will be 6.2", the anchored estimate is 6.2 − 0.3 = 5.9
+tonnes. With a target of 6.2 this advice is not enough; somewhat more is needed.
+
+The grower does nothing extra in the field. We merely take into account a piece of
+information we already have: the yield that was actually harvested.
+
 ## What is in this repository
 ```
 src/
@@ -52,7 +159,7 @@ data/                    all input data (see data/README.md for sources and lice
 results/
   metrics/               every result as CSV/JSON (the numbers behind the paper)
   tables/, figures/      the LaTeX tables and vector figures of the paper
-  claims_report.md       85 qualitative claims of the paper, each re-tested
+  claims_report.md       88 qualitative claims of the paper, each re-tested
 manuscript/numbers.tex   every number of the paper as a LaTeX macro (generated)
 ```
 The trained models are not stored (about 190 MB of pickles); the `predictor`
@@ -98,6 +205,17 @@ External software:
   schedule and irrigation events in WOFOST, DSSAT and APSIM (`config.SOIL`, ...).
 * The weather cache in `data/raw/weather/` freezes the NASA POWER record used in
   the paper; deleting it makes the pipeline download the current record again.
+
+## Correction of 15 December 2026
+The Random baseline had an inverted dominance test in
+`src/counterfactual/nsga.py` (`_nondominated`): it kept the dominated candidates
+instead of the non-dominated ones, so Random recommended far too much nitrogen
+and appeared more reliable than it is. The function was fixed and every
+experiment that includes Random was re-run. Random's simulator-validity on the
+1,000-instance cohort changed from 0.94 to 0.64 and its added nitrogen from 181
+to 81 kg/ha; the records of the other seven methods are identical to the earlier
+ones. Hypervolume values changed for all methods because they are normalised by
+the union of all fronts; their ordering did not.
 
 ## Licence and citation
 The code is released under the MIT licence (`LICENSE`). The third-party data

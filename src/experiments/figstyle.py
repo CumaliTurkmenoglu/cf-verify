@@ -14,7 +14,11 @@ RC = {
     "figure.dpi": 120, "savefig.dpi": 400, "font.size": 9.5,
     # Elsevier: Arial/Helvetica in figures; embed as TrueType
     "font.family": "sans-serif", "font.sans-serif": ["Arial", "Helvetica", "DejaVu Sans"],
-    "mathtext.fontset": "dejavusans", "pdf.fonttype": 42, "ps.fonttype": 42,
+    # mathtext ($R^2$, t ha$^{-1}$, $f_1$, ...) also in Arial: the guide allows only
+    # Arial, Courier, Times and Symbol in artwork
+    "mathtext.fontset": "custom", "mathtext.rm": "Arial", "mathtext.it": "Arial:italic",
+    "mathtext.bf": "Arial:bold", "mathtext.sf": "Arial", "mathtext.default": "it",
+    "pdf.fonttype": 42, "ps.fonttype": 42,
     "axes.titlesize": 10.5, "axes.labelsize": 9.5,
     "xtick.labelsize": 8.5, "ytick.labelsize": 8.5, "legend.fontsize": 8.5,
     "axes.spines.top": False, "axes.spines.right": False,

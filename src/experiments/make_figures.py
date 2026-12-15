@@ -141,9 +141,9 @@ def fig_tradeoff():
     g = d.groupby("method").agg(prox=("proximity", "mean"), simg=("sim_gain", "mean"),
                                 cost=("cost", "mean"), vsim=("valid_sim", "mean"))
     order = _order(g.index)
-    # sized close to its printed width (~3.2 in); legend sits in the empty upper-left
-    # region (no method lies there) instead of outside, which wasted width
-    fig, ax = plt.subplots(figsize=(4.4, 3.2))
+    # the methods lie close together, so the legend goes to the right of the axes
+    # (inside it would cover the points)
+    fig, ax = plt.subplots(figsize=(5.6, 3.2))
     for i, m in enumerate(order):
         mk, sz = MARK.get(m, ("o", 110))
         ax.scatter(g.loc[m, "prox"], g.loc[m, "simg"]/1000, s=sz*0.6, marker=mk,
@@ -152,8 +152,9 @@ def fig_tradeoff():
     ax.set_xlabel("Proximity (mean normalised change;\nlower = less disruptive)", fontsize=9)
     ax.set_ylabel("Realised yield gain (t ha$^{-1}$)", fontsize=9)
     ax.set_title("Recourse effort vs realised benefit", fontsize=9.5)
-    ax.legend(fontsize=7.5, loc="upper left", frameon=False, handletextpad=0.3,
-              labelspacing=0.3)
+    ax.margins(x=0.08, y=0.12)
+    ax.legend(fontsize=7.5, loc="center left", bbox_to_anchor=(1.01, 0.5), frameon=False,
+              handletextpad=0.3, labelspacing=0.5)
     fig.tight_layout()
     fig.savefig(F / f"fig_tradeoff.{EXT}"); plt.close(fig)
 
@@ -173,7 +174,10 @@ def fig_pareto():
         ax.scatter(Fv[:, 2], Fv[:, 0]/1000, s=34, alpha=0.7, marker=mk,
                    color=MCOL.get(m, "#777777"), edgecolor=INK, linewidth=0.3, label=_disp(m))
     ax.scatter([0], [0], marker="*", s=240, color=INK, zorder=5)
-    ax.annotate("ideal\n(no change, target met)", xy=(0.005, 0.03), xytext=(0.11, 3.35),
+    # label placed in axes coordinates (top left, clear of the points and of the legend),
+    # so it stays inside the frame whatever the range of the fronts
+    ax.annotate("ideal\n(no change, target met)", xy=(0.005, 0.03), xytext=(0.17, 0.90),
+                textcoords="axes fraction",
                 fontsize=7.5, color=INK, va="center", ha="center", zorder=6,
                 arrowprops=dict(arrowstyle="->", color=INK, lw=0.8,
                                 connectionstyle="arc3,rad=-0.15"))
@@ -342,18 +346,33 @@ def fig_framework():
     fig, ax = plt.subplots(figsize=(11, 5.2))
     ax.set_xlim(0, 11); ax.set_ylim(0, 5.2); ax.axis("off")
     bw, bh = 1.95, 1.3
+    P = 0.04       # the rounded boxes extend P beyond (x, y, w, h): their drawn edge
 
     def box(x, y, title, sub, ls="-", w=bw, h=bh):
-        ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0.04",
+        ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle=f"round,pad={P}",
                      linewidth=1.4, edgecolor=INK, facecolor="white", linestyle=ls))
         ax.text(x + w / 2, y + h * 0.72, title, ha="center", va="center",
                 fontsize=8.6, fontweight="bold", color=INK)
         ax.text(x + w / 2, y + h * 0.29, sub, ha="center", va="center", fontsize=6.6, color=MUT)
 
-    def arrow(x0, y0, x1, y1, ls="-", rad=0.0):
+    # all connectors are horizontal or vertical and touch the drawn box edges exactly
+    # (shrinkA/shrinkB = 0: no gap at either end)
+    def arrow(x0, y0, x1, y1, ls="-"):
+        assert x0 == x1 or y0 == y1, "connectors must be orthogonal"
+        if ls != "-":
+            # a dash pattern would also be applied to the outline of the arrowhead and
+            # deform it: draw the shaft dashed, and the last short piece with the head solid
+            n = ((x1 - x0) ** 2 + (y1 - y0) ** 2) ** 0.5
+            tail = 0.16
+            xm, ym = x1 - (x1 - x0) * tail / n, y1 - (y1 - y0) * tail / n
+            ax.plot([x0, xm], [y0, ym], color=INK, lw=1.4, linestyle=ls)
+            x0, y0 = xm, ym
         ax.add_patch(FancyArrowPatch((x0, y0), (x1, y1), arrowstyle="-|>",
-                     mutation_scale=14, color=INK, lw=1.4, linestyle=ls,
-                     connectionstyle=f"arc3,rad={rad}"))
+                     mutation_scale=14, color=INK, lw=1.4, linestyle="-",
+                     shrinkA=0, shrinkB=0))
+
+    def line(xs_, ys_):
+        ax.plot(xs_, ys_, color=INK, lw=1.4, solid_capstyle="projecting")
 
     # --- pipeline row (solid) ---
     py = 3.55
@@ -363,8 +382,8 @@ def fig_framework():
     box(xs[2], py, "Multi-objective\nrecourse", "NSGA-II/III, MOEA/D:\n5 objectives +\nplausibility")
     box(xs[3], py, "Calibrated\nsafety margin", "$(1-\\alpha)$ quantile of\nout-of-season errors;\noptionally anchored on\nthe field's observed yield")
     box(xs[4], py, "Recommended\nmanagement", "sowing date,\nnitrogen, irrigation")
-    for x in xs[:-1]:
-        arrow(x + bw, py + bh / 2, x + 2.2, py + bh / 2)
+    for x, xn in zip(xs[:-1], xs[1:]):
+        arrow(x + bw + P, py + bh / 2, xn - P, py + bh / 2)
 
     # --- verification band (dashed container) ---
     cx0, cx1, cy0, cy1 = 3.85, 10.95, 0.40, 2.45
@@ -378,17 +397,25 @@ def fig_framework():
     box(vxs[1], vy, "DSSAT\nCERES-Wheat", "independent\ncross-check", ls=(0, (1, 2)), w=vw, h=vh)
     box(vxs[2], vy, "APSIM\nNext Gen Wheat", "independent\ncross-check", ls=(0, (1, 2)), w=vw, h=vh)
 
+    # recommended management -> one vertical trunk -> horizontal bus -> three branches;
+    # the trunk sits exactly above the APSIM branch, so the right branch continues it
     split_y = cy1 - 0.40
-    arrow(xs[4] + bw / 2, py, xs[4] + bw / 2, split_y)
-    ax.plot([vxs[0] + vw / 2, vxs[2] + vw / 2], [split_y, split_y], color=INK, lw=1.0)
-    for vx in vxs:
-        arrow(vx + vw / 2, split_y, vx + vw / 2, vy + vh)
+    trunk_x = xs[4] + bw / 2
+    branch_x = [vx + vw / 2 for vx in vxs]
+    assert abs(trunk_x - branch_x[2]) < 1e-9
+    line([trunk_x, trunk_x], [py - P, split_y])
+    line([branch_x[0], branch_x[2]], [split_y, split_y])
+    for bx in branch_x:
+        arrow(bx, split_y, bx, vy + vh + P)
 
     # climate-robust variant: the recourse objective is aggregated over the site's
-    # other seasons and the result is verified in every season
-    arrow(cx0 + 0.9, cy1, xs[2] + bw / 2, py, ls=(0, (5, 3)))
-    ax.text(2.75, 2.95, "climate-robust variant:\nobjective aggregated over\nthe site's other seasons,\n"
-            "verified in every season", ha="center", va="center", fontsize=6.8, style="italic", color=MUT)
+    # other seasons and the result is verified in every season -- a vertical dashed
+    # connector from the verification band straight up into the recourse box
+    rx = xs[2] + bw / 2
+    arrow(rx, cy1 + 0.03, rx, py - P, ls=(0, (5, 3)))
+    ax.text(rx - 0.15, (cy1 + py) / 2, "climate-robust variant:\nobjective aggregated over\n"
+            "the site's other seasons,\nverified in every season",
+            ha="right", va="center", fontsize=6.8, style="italic", color=MUT)
 
     fig.savefig(F / f"fig_framework.{EXT}"); plt.close(fig)
 

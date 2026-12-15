@@ -210,13 +210,18 @@ def _random(pred, m0, y_target, seed, n):
 
 
 def _nondominated(F):
+    """Indices of the non-dominated rows of F (every objective is minimised).
+
+    Corrected on 2026-12-15: the earlier version removed the rows that DOMINATE
+    row i instead of the rows that row i dominates, so Random search returned the
+    most-dominated samples rather than its Pareto front."""
     n = len(F); keep = np.ones(n, bool)
     for i in range(n):
         if not keep[i]:
             continue
-        dom = np.all(F <= F[i], axis=1) & np.any(F < F[i], axis=1)
-        dom[i] = False
-        keep[dom] = False
+        # rows that row i dominates: nowhere better than i and somewhere worse
+        dominated = np.all(F >= F[i], axis=1) & np.any(F > F[i], axis=1)
+        keep[dominated] = False
     return np.where(keep)[0]
 
 

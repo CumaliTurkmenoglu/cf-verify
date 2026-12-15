@@ -2,6 +2,7 @@
 Outputs of E13 (method comparison replicated on the 1000-instance cohort):
   results/metrics/cohort_summary.json   every number used in the text
   results/tables/tbl_cohort.tex         per-method reliability with intervals
+  results/tables/tbl_cohort_full.tex    the further metrics (Supplementary Material)
 
 Per method: model- and simulator-validity, exact-binomial and season-cluster
 intervals, mean verification gap with a season-cluster interval, and the paired
@@ -59,6 +60,9 @@ def summary():
                  gap=float(d.verification_gap.mean()), gap_lo=glo, gap_hi=ghi,
                  absgap=float(d.abs_gap.mean()), plausviol=float(d.plaus_viol.mean()),
                  over_med=float((d.pred_yield - d.y_target).median()))
+        fail = d[d.valid_sim == 0]            # how narrowly do the failed recommendations miss?
+        r.update(miss_med=float((fail.y_target - fail.sim_yield).median()) if len(fail) else float("nan"),
+                 fail_tol=float(fail.valid_sim_tol.mean()) if len(fail) else float("nan"))
         if meth != REF:
             diff = (piv[meth] - piv[REF]).values
             dlo, dhi = _cluster_ci_mean(diff, years)
@@ -77,6 +81,8 @@ def summary():
     g = [S[m]["valsim"] for m in GUIDED if m in S]
     S["valsim_min_guided"], S["valsim_max_guided"] = float(min(g)), float(max(g))
     S["valmod_min_conv"] = float(min(S[m]["valmod"] for m in CONVERGED + ["Random"] if m in S))
+    allv = [S[m]["valsim"] for m in METHOD_ORDER if m in S]
+    S["valsim_min_all"], S["valsim_max_all"] = float(min(allv)), float(max(allv))
     S["random_gap_guided"] = float(S["Random"]["valsim"] - S["valsim_max_guided"])
     S["max_abs_diff_guided"] = float(max(abs(S[m]["diff"]) for m in GUIDED if m in S and m != REF))
     S["gap_min_guided"] = float(min(S[m]["gap"] for m in GUIDED if m in S))
@@ -107,10 +113,26 @@ def table(S):
     (C.TABLES / "tbl_cohort.tex").write_text("\n".join(lines))
 
 
+def table_full(S):
+    """Further metrics of the cohort comparison (same columns as the table of the second set)."""
+    lines = [_tab("lcccccccc"), r"\toprule",
+             r"\textbf{Method} & \hd{Sim.\\gain\\" + UNIT_KG + r"} & \textbf{Prox.} & \hd{Cost\\\hdu{(\$)}}"
+             r" & \hd{N-surp.\\" + UNIT_KG + r"} & \hd{Ver.\\gap\\" + UNIT_KG + r"} & \hd{$|$Ver.\\gap$|$\\"
+             + UNIT_KG + r"} & \hd{Within\\2\%} & \hd{Outside\\plaus.}\\", r"\midrule"]
+    for meth in METHOD_ORDER:
+        if meth not in S:
+            continue
+        r = S[meth]
+        lines.append(f"{_disp(meth)} & {r['gain']:.0f} & {r['prox']:.3f} & {r['cost']:.0f} & {r['nsurp']:.0f} & "
+                     f"{_sg(r['gap'])} & {r['absgap']:.0f} & {r['valtol']:.2f} & {r['plausviol']:.2f}" + r"\\")
+    lines += [r"\bottomrule", TAB_END]
+    (C.TABLES / "tbl_cohort_full.tex").write_text("\n".join(lines))
+
+
 def run():
     if not (C.METRICS / "cf_cohort_records.csv").exists():
         print("cf_cohort_records.csv missing -- run src.experiments.run_cohort_methods first"); return
-    rec, S = summary(); table(S)
+    rec, S = summary(); table(S); table_full(S)
     print(f"E13 outputs written (n={S['n']}). CD={S['cd']:.3f}, Friedman p={S['friedman_p']:.2g}")
     for meth in METHOD_ORDER:
         if meth not in S: continue
