@@ -72,6 +72,7 @@ Note: the section numbers in 'where' predate the trim of 2026-11-17; statements 
 | X2 | **PASS** | Direction transfers: >=90% of guided recommendations beneficial in both models | Abstract; 4.7; 5; 6 | DSSAT 0.93-0.97, APSIM 0.92-0.97 |
 | X3 | **PASS** | Magnitudes moderately to strongly correlated (all r >= 0.5) | 4.7; 5 | 0.5534563020751415, 0.7779572759170796, 0.6012921722945366 |
 | X4 | **PASS** | For every method the mean realised gain in both models exceeds the predicted gain | 4.7; 5 | flag=yes |
+| X5 | **PASS** | MOEA/D has the largest mean gain in DSSAT and sows earlier far more often than any other method; recommendations that sow >= 3 d earlier gain at least 0.5 t/ha more in DSSAT than in WOFOST and APSIM, whereas with an unchanged sowing date the three models lie within 0.5 t/ha | Supp. S7 | MOEA/D DSSAT 2.5814299999999997 vs others <= 1.91586; earlier: MOEA/D 0.64, others <= 0.1; earlier sowing D/W/A 2.752648351648352/1.532027739903272/1.7040468840186849; unchanged 1.7343595342066958/1.4740668298665378/1.6821584185194305 |
 | A1 | **PASS** | Nitrogen is the dominant lever: the gain correlates strongly with the N change (r >= 0.7) and hardly with the irrigation change or the sowing shift (|r| <= 0.2) | 5 | 0.9206957523116647, 0.05568511390513454, 0.060581198295555055 |
 | A2 | **PASS** | Sowing shifts mostly by MOEA/D (>50% of its recommendations), rarely by the other methods (<=15%) | Supp. S8 | {'CF-Verify-MOEAD': np.float64(0.8), 'CF-Verify-NSGA2': np.float64(0.04), 'CF-Verify-NSGA3': np.float64(0.1), 'MOC': np.float64(0.08), 'Ours-noEnv': np.float64(0.01), 'Ours-noPlaus': np.float64(0.01), 'Random': np.float64(0.09), 'Wachter': np.float64(0.0)} |
 | P3 | **PASS** | Hyperparameter tuning changed the LOYO accuracy only marginally (R2 gain <= 0.01) | 3.3 | 0.0031999999999999806 |
@@ -96,4 +97,4 @@ Note: the section numbers in 'where' predate the trim of 2026-11-17; statements 
 | F16 | **PASS** | Benchmark: almost every raised threshold could be reached (>=98% in every setting) | 3.10; 4.9; 5 | min 0.982 |
 | F17 | **PASS** | Abstract/Conclusions: anchored 90% margins deliver >=80% at ample slack in both experiments | Abstract; 6 | wheat 0.93, maize 0.83 |
 
-**88 PASS, 0 FAIL**
+**89 PASS, 0 FAIL**

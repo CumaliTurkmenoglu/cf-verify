@@ -340,7 +340,9 @@ def fig_ablation():
 def fig_framework():
     """Black-and-white pipeline diagram. Boxes differ by LINE STYLE, not colour:
     solid = pipeline stages; dashed = primary oracle; dotted = independent
-    cross-model oracles."""
+    cross-model oracles; dash-dotted = the check against measured yields.
+    The safety margin precedes the optimiser (it raises the target the search aims at),
+    and nothing leads from the verification band back into the search."""
     from matplotlib.patches import FancyBboxPatch, FancyArrowPatch
 
     fig, ax = plt.subplots(figsize=(11, 5.2))
@@ -379,8 +381,8 @@ def fig_framework():
     xs = [0.05, 2.25, 4.45, 6.65, 8.85]
     box(xs[0], py, "Crop model\n(WOFOST)", "training data:\nsites $\\times$ seasons\n$\\times$ sampled management")
     box(xs[1], py, "ML predictor\n(LightGBM)", "trained without the\nadvised season\n(out-of-season)")
-    box(xs[2], py, "Multi-objective\nrecourse", "NSGA-II/III, MOEA/D:\n5 objectives +\nplausibility")
-    box(xs[3], py, "Calibrated\nsafety margin", "$(1-\\alpha)$ quantile of\nout-of-season errors;\noptionally anchored on\nthe field's observed yield")
+    box(xs[2], py, "Calibrated\nsafety margin", "target raised by the\n$(1-\\alpha)$ quantile of\nout-of-season errors;\noptionally anchored on\nthe field's observed yield")
+    box(xs[3], py, "Multi-objective\nrecourse", "NSGA-II/III, MOEA/D:\n5 objectives +\nplausibility")
     box(xs[4], py, "Recommended\nmanagement", "sowing date,\nnitrogen, irrigation")
     for x, xn in zip(xs[:-1], xs[1:]):
         arrow(x + bw + P, py + bh / 2, xn - P, py + bh / 2)
@@ -408,14 +410,25 @@ def fig_framework():
     for bx in branch_x:
         arrow(bx, split_y, bx, vy + vh + P)
 
-    # climate-robust variant: the recourse objective is aggregated over the site's
-    # other seasons and the result is verified in every season -- a vertical dashed
-    # connector from the verification band straight up into the recourse box
-    rx = xs[2] + bw / 2
-    arrow(rx, cy1 + 0.03, rx, py - P, ls=(0, (5, 3)))
-    ax.text(rx - 0.15, (cy1 + py) / 2, "climate-robust variant:\nobjective aggregated over\n"
-            "the site's other seasons,\nverified in every season",
-            ha="right", va="center", fontsize=6.8, style="italic", color=MUT)
+    # climate-robust variant: a note attached to the recourse box by a thin leader
+    # without an arrowhead (it is a variant of the objective, not a flow of results)
+    rx = xs[3] + bw / 2
+    note_y = (cy1 + py) / 2 - 0.05
+    ax.plot([rx, rx], [py - P, note_y + 0.27], color=MUT, lw=0.8)
+    ax.text(rx, note_y, "climate-robust variant:\nobjective aggregated over\nthe site's other seasons",
+            ha="center", va="center", fontsize=6.8, style="italic", color=MUT)
+
+    # --- check against measured yields (separate band: the same protocol, repeated
+    # on two nitrogen-rate experiments; not fed by the simulated benchmark) ---
+    fx0, fx1 = 0.05, 3.65
+    ax.add_patch(FancyBboxPatch((fx0, cy0), fx1 - fx0, cy1 - cy0, boxstyle="round,pad=0.03",
+                 linewidth=1.0, edgecolor=INK, facecolor="none", linestyle=(0, (6, 4))))
+    ax.text(fx0 + 0.12, cy1 - 0.14, "Field check: the same protocol on measured yields",
+            ha="left", va="top", fontsize=7.4, style="italic", color=INK)
+    box(fx0 + 0.2, vy, "Nitrogen-rate experiments",
+        "Broadbalk winter wheat, PRNT maize:\npredictor trained on the trial data;\n"
+        "referee: measured yield response",
+        ls=(0, (6, 2, 1, 2)), w=fx1 - fx0 - 0.4, h=vh)
 
     fig.savefig(F / f"fig_framework.{EXT}"); plt.close(fig)
 

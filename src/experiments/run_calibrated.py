@@ -7,9 +7,9 @@ Requiring  yhat >= y* + q_{1-alpha},  where q_{1-alpha} is the (1-alpha) quantil
 the surrogate's over-prediction on UNSEEN seasons, makes success probable with
 nominal reliability 1-alpha for an exchangeable test point (split-conformal logic).
 
-Calibration set for a query in season y: the leave-one-year-out (out-of-season)
+Calibration set for a query in season t: the leave-one-year-out (out-of-season)
 residuals of every OTHER season (predictor_oof.csv, the same tuned model family
-as the recourse surrogate); season y itself is excluded, so the margin uses no
+as the recourse surrogate); season t itself is excluded, so the margin uses no
 information from the season being advised on (jackknife-style). Two variants:
   global : residuals of all sites
   site   : residuals of the query's own site only (site-conditional)

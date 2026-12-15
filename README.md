@@ -159,7 +159,7 @@ data/                    all input data (see data/README.md for sources and lice
 results/
   metrics/               every result as CSV/JSON (the numbers behind the paper)
   tables/, figures/      the LaTeX tables and vector figures of the paper
-  claims_report.md       88 qualitative claims of the paper, each re-tested
+  claims_report.md       89 qualitative claims of the paper, each re-tested
 manuscript/numbers.tex   every number of the paper as a LaTeX macro (generated)
 ```
 The trained models are not stored (about 190 MB of pickles); the `predictor`

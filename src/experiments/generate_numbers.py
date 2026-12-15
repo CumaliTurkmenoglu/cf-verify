@@ -276,6 +276,23 @@ def run(out=None):
         put("XPredRandom", pg.get("Random", np.nan) / 1000, f2)
         dg = dd.groupby("method").dssat_gain.mean(); agm = ap.groupby("method").apsim_gain.mean()
         m["XAllExceed"] = "yes" if all(dg[mm] > pg[mm] and agm[mm] > pg[mm] for mm in pg.index) else "no"
+        # sowing date and the cross-model gains: recommendations that sow at least three
+        # days earlier against those that leave the sowing date unchanged (all methods)
+        put("DSSATgainMOEAD", dg.get("CF-Verify-MOEAD", np.nan) / 1000, f2)
+        put("DSSATgainOthersMin", dg.drop("CF-Verify-MOEAD").min() / 1000, f2)
+        put("DSSATgainOthersMax", dg.drop("CF-Verify-MOEAD").max() / 1000, f2)
+        xs_ = (dd[["inst", "method", "dssat_gain", "wofost_gain"]]
+               .merge(ap[["inst", "method", "apsim_gain"]], on=["inst", "method"])
+               .merge(rec[["inst", "method", "d_sowing"]], on=["inst", "method"]).dropna())
+        early, same = xs_[xs_.d_sowing <= -3], xs_[xs_.d_sowing.abs() < 3]
+        put("XEarlyN", len(early), lambda v: f"{int(v)}")
+        put("XSameN", len(same), lambda v: f"{int(v)}")
+        for tag, col in [("DSSAT", "dssat_gain"), ("WOFOST", "wofost_gain"), ("APSIM", "apsim_gain")]:
+            put("XEarly" + tag, early[col].mean() / 1000, f2)
+            put("XSame" + tag, same[col].mean() / 1000, f2)
+        put("MOEADearlypct", (rec[rec.method == "CF-Verify-MOEAD"].d_sowing <= -3).mean(), pct)
+        put("OthersEarlyMaxpct", rec[rec.method != "CF-Verify-MOEAD"].groupby("method").d_sowing
+            .apply(lambda s: (s <= -3).mean()).max(), pct)
 
     # ---- safety margin (E9) ----
     p = C.METRICS / "cf_margin.csv"

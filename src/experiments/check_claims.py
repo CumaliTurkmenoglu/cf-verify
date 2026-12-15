@@ -268,6 +268,17 @@ def run():
           bool(min(g("RxDSSAT"), g("RxAPSIM"), g("RxDA")) >= 0.5), f"{g('RxDSSAT')}, {g('RxAPSIM')}, {g('RxDA')}")
     claim("X4", "For every method the mean realised gain in both models exceeds the predicted gain", "4.7; 5",
           T.get("XAllExceed") == "yes", f"flag={T.get('XAllExceed')}")
+    claim("X5", "MOEA/D has the largest mean gain in DSSAT and sows earlier far more often than any other method; "
+          "recommendations that sow >= 3 d earlier gain at least 0.5 t/ha more in DSSAT than in WOFOST and APSIM, "
+          "whereas with an unchanged sowing date the three models lie within 0.5 t/ha", "Supp. S7",
+          bool(g("DSSATgainMOEAD") > g("DSSATgainOthersMax") and g("MOEADearlypct") > 0.5
+               and g("OthersEarlyMaxpct") <= 0.15
+               and g("XEarlyDSSAT") - max(g("XEarlyWOFOST"), g("XEarlyAPSIM")) >= 0.5
+               and max(g("XSameDSSAT"), g("XSameWOFOST"), g("XSameAPSIM"))
+               - min(g("XSameDSSAT"), g("XSameWOFOST"), g("XSameAPSIM")) <= 0.5),
+          f"MOEA/D DSSAT {g('DSSATgainMOEAD')} vs others <= {g('DSSATgainOthersMax')}; earlier: MOEA/D {g('MOEADearlypct')}, "
+          f"others <= {g('OthersEarlyMaxpct')}; earlier sowing D/W/A {g('XEarlyDSSAT')}/{g('XEarlyWOFOST')}/{g('XEarlyAPSIM')}; "
+          f"unchanged {g('XSameDSSAT')}/{g('XSameWOFOST')}/{g('XSameAPSIM')}")
     # ---------------- levers / agronomy ----------------
     claim("A1", "Nitrogen is the dominant lever: the gain correlates strongly with the N change (r >= 0.7) and hardly with the "
           "irrigation change or the sowing shift (|r| <= 0.2)", "5",
