@@ -195,6 +195,23 @@ External software:
   `Models.exe` (default: `<home>/apsim_bin`). The template in `data/raw/` must be
   in the format of that binary (`Models.exe --upgrade`).
 
+### Promised versus realised gains (E15, E16)
+
+These two analyses compare the gain that a model promises for its own advice with the
+gain that is realised on measured nitrogen trials or in WOFOST. The protocols are
+`results/E15_PROTOCOL.md` and `results/E16_PROTOCOL.md`. They are run separately from
+`run_all`, after the full study:
+
+```
+.venv/Scripts/python -m src.experiments.run_agronomic        # E15: nitrogen advice against simple baselines
+.venv/Scripts/python -m src.experiments.audit_agronomic      # E15: checks and promised-versus-realised (post hoc)
+.venv/Scripts/python -m src.experiments.run_promise A        # E16: counterfactual advice on the trials
+.venv/Scripts/python -m src.experiments.run_promise B 12     # E16: lever by lever in WOFOST (12 workers)
+.venv/Scripts/python -m src.experiments.run_promise CD       # E16: origin of the over-promise, other learners
+.venv/Scripts/python -m src.experiments.lever_effects        # strength of the levers in the simulated data
+.venv/Scripts/python -m src.experiments.make_promise_outputs # figures and tables
+```
+
 ## Reproducibility notes
 * One seed (`config.SEED`); optimiser seeds `config.OPT_SEEDS` (the first is the
   primary run, the others feed the seed-stability check).
